@@ -17,7 +17,7 @@ const query = `query($endCursor: String) {
       }
     }
     contributionsCollection {
-      totalCommitContributions totalIssueContributions totalPullRequestContributions
+      totalIssueContributions totalPullRequestContributions
       totalPullRequestReviewContributions restrictedContributionsCount
       contributionCalendar {
         totalContributions
@@ -34,6 +34,26 @@ const user = pages[0].data.user;
 const repos = pages.flatMap(page => page.data.user.repositories.nodes);
 const activity = user.contributionsCollection;
 const calendar = activity.contributionCalendar;
+
+// Search all dates on default branches. Only counts leave gh, never search hits.
+function commitCount(visibility) {
+  const count = execFileSync('gh', [
+    'api', '--method', 'GET', 'search/commits',
+    '-f', 'q=author:med-000 is:' + visibility, '-F', 'per_page=1',
+    '--jq', 'select(.incomplete_results == false) | .total_count',
+  ], { encoding: 'utf8' }).trim();
+  if (!/^\d+$/.test(count)) throw new Error('Incomplete commit search');
+  return Number(count);
+}
+
+// A repository's GITHUB_TOKEN cannot see the owner's other private repos.
+// Reject a missing snapshot instead of silently replacing the total with public commits.
+function privateCommitCount() {
+  if (!process.env.GITHUB_ACTIONS) return commitCount('private');
+  const count = process.env.PRIVATE_COMMIT_COUNT;
+  if (!/^\d+$/.test(count)) throw new Error('Missing private commit count');
+  return Number(count);
+}
 
 function uptime(createdAt) {
   const start = new Date(createdAt);
@@ -75,7 +95,7 @@ const stats = {
   Stars: repos.reduce((sum, repo) => sum + repo.stargazerCount, 0),
   Forks: repos.reduce((sum, repo) => sum + repo.forkCount, 0),
   Followers: user.followers.totalCount,
-  Commits: activity.totalCommitContributions,
+  Commits: commitCount('public') + privateCommitCount(),
   Contributed: user.repositoriesContributedTo.totalCount,
   PRs: activity.totalPullRequestContributions,
   Issues: activity.totalIssueContributions,

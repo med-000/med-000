@@ -18,6 +18,7 @@ jobs:
       - name: Refresh GitHub stats
         env:
           GH_TOKEN: ${{ github.token }}
+          PRIVATE_COMMIT_COUNT: ${{ secrets.PRIVATE_COMMIT_COUNT }}
         run: node scripts/update-profile.mjs
       - name: Commit changed SVGs
         run: |
